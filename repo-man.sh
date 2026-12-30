@@ -1,6 +1,27 @@
 #!/usr/bin/env bash
 
+# shellcheck disable=SC2317
+function debug {
+export PS4='+ [${BASH_SOURCE[0]}:${LINENO}]: ${FUNCNAME[0]:+${FUNCNAME[0]}(): }'
+set -x
+exec > >(tee debug) 2>&1
+}
+
+#debug
+
+# Same as set -euE -o pipefail
+#set -o errexit
+#set -o nounset
+#set -o errtrace
+#set -o pipefail
+#IFS=$'\n\t'
+
+shopt -s globstar
+shopt -s dotglob
+shopt -s extglob
+
 _script_name=$(basename -s .sh "$0")
+
 #-----------------------------------
 # Usage Section
 
@@ -63,30 +84,7 @@ EOF
 #</license>
 
 #-----------------------------------
-# Runtime Section
-
-#<main>
-# Initialize variables
-#_temp="file.$$"
 _repo=$(basename $(pwd))
-_desc="$(grep -m 1 "Description" "${_repo}".sh)"
-
-# List of temp files to clean up on exit (put last)
-#_tempfiles=("${_temp}")
-
-# Put main script here
-function __main_script__ {
-
-	printf "%b\n" "${_repo}"
-	printf "%b\n" "${_desc}"
-
-} #end __main_script__
-#</main>
-
-#-----------------------------------
-# Local functions
-
-#<functions>
 
 function __create_repo__ {
 	echo "# "${_repo}"" > README.md
@@ -95,13 +93,29 @@ function __create_repo__ {
 	git commit -m "Initial commit"
 }
 
+function __is_repo__ {
+	if [[ "$(printf "%b\n" */ | grep .git/ | wc -l)" = 0 ]]; then
+		printf "%b\n" "${_script_name}: Current directory (${_repo}) is not a git repository."
+		exit 1
+	fi
+}
+
 function __push_existing__ {
+	__is_repo__
 	git remote add origin git@github.com:tristanchase/"${_repo}".git
 	git branch -M main
 	git push -u origin main
 }
 
-#</functions>
+function __main__ {
+	__is_repo__
+	printf "%b\n" "${_repo}"
+	if [[ -r "${_repo}".sh ]]; then
+		grep -m 1 "Description" "${_repo}".sh
+	else
+		printf "%b\n" "No description for ${_repo}."
+	fi
+}
 
 #-----------------------------------
 # Source helper functions
@@ -127,32 +141,11 @@ case "${1:-}" in
 	(-c|--create-repo) __create_repo__ ;;
 	(-e|--push-existing) __push_existing__ ;;
 	(-*|--*)  printf "%b\n" ""${_script_name}": Option \""${1:-}"\" not recognized."  1>&2 ; __show_help__ ; exit 2  1>&2 ;;
+	('') __main__ ;;
+	(*)  printf "%b\n" ""${_script_name}": Argument \""${1:-}"\" not recognized."  1>&2 ; __show_help__ ; exit 2  1>&2 ;;
 	#('') printf "%b\n" ""${_script_name}": Argument required." 1>&2 ; __show_help__ ; exit 2  1>&2 ;;
-	(*) _arg="${1:-}"
+	#(*) _arg="${1:-}"
 esac
 #</options>
-
-#-----------------------------------
-# Bash settings
-# Same as set -euE -o pipefail
-#<settings>
-set -o errexit
-set -o nounset
-set -o errtrace
-set -o pipefail
-IFS=$'\n\t'
-#</settings>
-
-#-----------------------------------
-# Main Script Wrapper
-if [[ "${BASH_SOURCE[0]}" = "${0}" ]]; then
-	trap __traperr__ ERR
-	trap __ctrl_c__ INT
-	trap __cleanup__ EXIT
-
-	__main_script__
-
-
-fi
 
 exit 0
